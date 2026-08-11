@@ -1,0 +1,711 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>衔尾蛇 · Ouroboros</title>
+<style>
+  :root{
+    --gold:#ffd54f;
+    --bg:#0a0812;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    background:radial-gradient(1200px 800px at 50% 28%, #151129 0%, #0a0812 55%, #05040a 100%);
+    color:#e8e3f0;
+    font-family:"Georgia","Times New Roman","Songti SC","SimSun","Noto Serif SC",serif;
+    display:flex;align-items:center;justify-content:center;
+    min-height:100vh;padding:18px;overflow:hidden;
+  }
+  #wrap{display:flex;flex-direction:column;align-items:center;gap:12px;width:100%;max-width:760px}
+  #hud{
+    width:100%;max-width:714px;display:flex;justify-content:space-between;align-items:flex-end;
+    padding:0 8px;
+  }
+  .hud-item{display:flex;flex-direction:column;gap:3px}
+  .hud-label{font-size:11px;letter-spacing:3px;color:rgba(232,227,240,.45)}
+  .hud-value{
+    font-size:30px;font-weight:700;color:var(--gold);line-height:1;
+    text-shadow:0 0 18px rgba(255,200,60,.55),0 0 4px rgba(255,180,40,.6);
+  }
+  #hud-mid{align-items:center}
+  #hud-mid .hud-value{font-size:20px;color:#d9c9ff;text-shadow:0 0 12px rgba(170,130,255,.45)}
+  #hud-best{align-items:flex-end}
+  #hud-best .hud-value{font-size:20px;color:#c9b8ff;text-shadow:0 0 12px rgba(160,120,255,.4)}
+  #stage{
+    position:relative;width:100%;max-width:714px;border-radius:14px;overflow:hidden;
+    box-shadow:0 0 0 1px rgba(255,213,79,.18), 0 18px 60px rgba(0,0,0,.6), 0 0 90px rgba(120,60,255,.14);
+  }
+  canvas{display:block;width:100%;height:auto;background:#0a0812}
+  .overlay{
+    position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    gap:18px;background:rgba(6,5,12,.78);backdrop-filter:blur(3px);text-align:center;padding:24px;
+    z-index:5;transition:opacity .3s ease;
+  }
+  .overlay.hidden{opacity:0;pointer-events:none}
+  h1.title{
+    font-size:clamp(40px,10vw,70px);color:var(--gold);letter-spacing:14px;font-weight:700;
+    text-shadow:0 0 30px rgba(255,200,60,.65),0 0 90px rgba(255,160,40,.35);
+    margin-bottom:2px;
+  }
+  .subtitle{color:#a99cc9;letter-spacing:8px;font-size:14px;text-transform:uppercase}
+  .rules{max-width:470px;line-height:2.1;font-size:15px;color:rgba(232,227,240,.85)}
+  .rules b{color:var(--gold)}
+  .btn{
+    cursor:pointer;border:1px solid rgba(255,213,79,.75);
+    background:linear-gradient(180deg,rgba(255,213,79,.18),rgba(255,213,79,.05));
+    color:var(--gold);font-family:inherit;font-size:18px;letter-spacing:6px;padding:12px 36px;border-radius:40px;
+    text-shadow:0 0 12px rgba(255,200,60,.6);transition:all .2s ease;
+  }
+  .btn:hover{
+    background:linear-gradient(180deg,rgba(255,213,79,.34),rgba(255,213,79,.12));
+    box-shadow:0 0 26px rgba(255,200,60,.35);transform:translateY(-1px);
+  }
+  .gameover-score{font-size:20px;color:#cfc6e8;letter-spacing:2px;line-height:1.6}
+  .gameover-score .big{
+    font-size:56px;color:var(--gold);font-weight:700;letter-spacing:2px;
+    text-shadow:0 0 26px rgba(255,200,60,.6);
+  }
+  .hint{font-size:12px;color:rgba(232,227,240,.42);letter-spacing:2px}
+  #footer{color:rgba(232,227,240,.35);font-size:12px;letter-spacing:2px;text-align:center}
+  kbd{font-family:inherit;border:1px solid rgba(232,227,240,.25);border-radius:4px;padding:1px 6px;font-size:11px;background:rgba(255,255,255,.06)}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="hud">
+    <div class="hud-item">
+      <span class="hud-label">得分 · SCORE</span>
+      <span class="hud-value" id="scoreVal">0</span>
+    </div>
+    <div class="hud-item" id="hud-mid">
+      <span class="hud-label">长度 · LENGTH</span>
+      <span class="hud-value" id="lenVal">3</span>
+    </div>
+    <div class="hud-item" id="hud-best">
+      <span class="hud-label">最高 · BEST</span>
+      <span class="hud-value" id="bestVal">0</span>
+    </div>
+  </div>
+
+  <div id="stage">
+    <canvas id="game" width="714" height="714"></canvas>
+
+    <div class="overlay" id="ovStart">
+      <h1 class="title">衔尾蛇</h1>
+      <div class="subtitle">Ouroboros</div>
+      <div class="rules">
+        蛇会不断前进。吃到 <b>金色圣痕</b> +10 分，并立即触发 <b>180° 逆转</b> ——<br>
+        蛇身原地掉头、头尾对调，朝反方向继续前行。<br>
+        撞墙或咬到自己的身体即告结束。无尽挑战，追求最高分。
+      </div>
+      <button class="btn" id="btnStart">开始游戏</button>
+      <div class="hint"><kbd>↑↓←→</kbd> / <kbd>WASD</kbd> 控制 &nbsp;·&nbsp; <kbd>P</kbd> 暂停 &nbsp;·&nbsp; <kbd>M</kbd> 静音</div>
+    </div>
+
+    <div class="overlay hidden" id="ovOver">
+      <h1 class="title" style="font-size:clamp(32px,8vw,54px);letter-spacing:10px">游戏结束</h1>
+      <div class="gameover-score">最终得分<br><span class="big" id="finalScore">0</span></div>
+      <button class="btn" id="btnRestart">重新开始</button>
+      <div class="hint"><kbd>回车</kbd> / <kbd>R</kbd> 重新开始</div>
+    </div>
+
+    <div class="overlay hidden" id="ovPause">
+      <h1 class="title" style="font-size:clamp(32px,8vw,50px);letter-spacing:10px">已暂停</h1>
+      <div class="hint"><kbd>P</kbd> 或 <kbd>Esc</kbd> 继续</div>
+    </div>
+  </div>
+
+  <div id="footer">方向键 / WASD 控制移动 · 蛇不可手动 180° 掉头（只有吃食物会强制逆转）</div>
+</div>
+
+<script>
+(function(){
+"use strict";
+
+/* ============ 基础配置 ============ */
+var GRID = 21;            // 奇数，保证有正中格
+var CELL = 34;            // 每格逻辑像素
+var W = GRID * CELL;      // 714
+var H = GRID * CELL;
+var BASE_SPEED = 165;     // 初始毫秒/步
+var MIN_SPEED = 78;
+
+var canvas = document.getElementById('game');
+var ctx = canvas.getContext('2d');
+var DPR = Math.min(window.devicePixelRatio || 1, 2);
+canvas.width = W * DPR;
+canvas.height = H * DPR;
+ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+
+/* ============ DOM ============ */
+function $(id){ return document.getElementById(id); }
+var scoreVal = $('scoreVal'), lenVal = $('lenVal'), bestVal = $('bestVal');
+var finalScore = $('finalScore');
+var ovStart = $('ovStart'), ovOver = $('ovOver'), ovPause = $('ovPause');
+
+var BEST_KEY = 'ouroboros_best';
+var best = parseInt(localStorage.getItem(BEST_KEY) || '0', 10) || 0;
+bestVal.textContent = best;
+
+/* ============ 游戏状态 ============ */
+var state = 'start';       // start | play | pause | over
+var snake = [];            // [{x,y}...] 索引0为头
+var dir = {x:1,y:0};
+var queue = [];            // 待处理的转向输入
+var food = null;
+var score = 0;
+var speed = BASE_SPEED;
+var lastTick = 0;
+var flashAt = 0;           // 逆转闪光时间戳
+var fx = null;             // 逆转粒子特效
+
+/* ============ 输入映射 ============ */
+var DIRS = {
+  ArrowUp:{x:0,y:-1},   KeyW:{x:0,y:-1},
+  ArrowDown:{x:0,y:1},  KeyS:{x:0,y:1},
+  ArrowLeft:{x:-1,y:0}, KeyA:{x:-1,y:0},
+  ArrowRight:{x:1,y:0}, KeyD:{x:1,y:0}
+};
+
+/* ============ 状态重置 / 食物 ============ */
+function reset(){
+  var c = Math.floor(GRID/2);            // 画面中央
+  snake = [ {x:c,y:c}, {x:c-1,y:c}, {x:c-2,y:c} ];  // 初始长度3，方向向右
+  dir = {x:1,y:0};
+  queue = [];
+  score = 0;
+  speed = BASE_SPEED;
+  flashAt = 0;
+  fx = null;
+  scoreVal.textContent = '0';
+  lenVal.textContent = snake.length;
+  spawnFood();
+}
+
+function spawnFood(){
+  var occupied = new Set(snake.map(function(s){ return s.x + ',' + s.y; }));
+  var empty = [];
+  for(var y=0;y<GRID;y++) for(var x=0;x<GRID;x++){
+    if(!occupied.has(x + ',' + y)) empty.push({x:x,y:y});
+  }
+  if(!empty.length){ food = null; return; }
+  food = empty[(Math.random()*empty.length)|0];
+}
+
+/* 方向输入：不能与“当前生效方向”构成 180° 掉头 */
+function pushDir(d){
+  if(state !== 'play') return;
+  var last = queue.length ? queue[queue.length-1] : dir;
+  if(d.x === -last.x && d.y === -last.y) return;   // 禁止直接掉头
+  if(d.x === last.x && d.y === last.y) return;     // 同向，忽略
+  if(queue.length < 3) queue.push(d);
+}
+
+/* ============ 核心步进 ============ */
+function tick(){
+  // 1) 应用排队输入（仍校验 180° 规则，防止反转后立刻反向）
+  while(queue.length){
+    var q = queue.shift();
+    if(!(q.x === -dir.x && q.y === -dir.y)){ dir = q; break; }
+  }
+
+  var head = snake[0];
+  var nx = head.x + dir.x, ny = head.y + dir.y;
+
+  // 2) 撞墙
+  if(nx < 0 || ny < 0 || nx >= GRID || ny >= GRID){ gameOver(); return; }
+
+  var ate = food && nx === food.x && ny === food.y;
+  var body = [{x:nx,y:ny}].concat(snake);
+
+  if(ate){
+    // 3a) 吃到食物：生长 + 强制 180° 逆转
+    //     经典逻辑：本步不移除尾部 → 长度 +1；
+    //     逆转：蛇身整体倒序（头尾对调），新尾段落位在“逆转前头部所在格”（即食物格）。
+    body.reverse();
+    dir = { x:-dir.x, y:-dir.y };
+    snake = body;
+
+    // 逆转后蛇身无重叠（同一组格子倒序），此处为防御性自检
+    var h0 = snake[0];
+    for(var i=1;i<snake.length;i++){
+      if(snake[i].x === h0.x && snake[i].y === h0.y){ gameOver(); return; }
+    }
+
+    score += 10;
+    scoreVal.textContent = score;
+    if(score > best){
+      best = score;
+      bestVal.textContent = best;
+      try{ localStorage.setItem(BEST_KEY, String(best)); }catch(e){}
+    }
+    lenVal.textContent = snake.length;
+    spawnFood();
+    speed = Math.max(MIN_SPEED, Math.round(speed * 0.985));
+    startFx(nx, ny);          // 粒子特效以“逆转前头部位置”为漩涡中心
+    lastTick = performance.now() + 140;  // 短暂定格，强化“逆转”视觉
+    sfxEat();
+  } else {
+    // 3b) 普通移动：移除尾格（尾格让位，允许头进入原尾格）
+    body.pop();
+    var h1 = body[0];
+    for(var j=1;j<body.length;j++){
+      if(body[j].x === h1.x && body[j].y === h1.y){ snake = body; gameOver(); return; }
+    }
+    snake = body;
+  }
+}
+
+function gameOver(){
+  state = 'over';
+  finalScore.textContent = score;
+  ovOver.classList.remove('hidden');
+  sfxOver();
+}
+
+/* ============ 开始 / 重开 ============ */
+function startGame(){
+  ensureAudio();
+  ovStart.classList.add('hidden');
+  ovOver.classList.add('hidden');
+  ovPause.classList.add('hidden');
+  reset();
+  state = 'play';
+  lastTick = performance.now();
+}
+
+function restart(){
+  ovStart.classList.add('hidden');
+  ovOver.classList.add('hidden');
+  ovPause.classList.add('hidden');
+  reset();
+  state = 'play';
+  lastTick = performance.now();
+}
+
+/* ============ 输入事件 ============ */
+window.addEventListener('keydown', function(e){
+  var code = e.code;
+  if(DIRS[code]){
+    e.preventDefault();
+    pushDir(DIRS[code]);
+    return;
+  }
+  if(code === 'Space' || code === 'Enter'){
+    e.preventDefault();
+    if(state === 'start') startGame();
+    else if(state === 'over') restart();
+    return;
+  }
+  if(code === 'KeyR'){
+    if(state === 'over' || state === 'play') restart();
+    return;
+  }
+  if(code === 'KeyP' || code === 'Escape'){
+    if(state === 'play'){
+      state = 'pause';
+      ovPause.classList.remove('hidden');
+    } else if(state === 'pause'){
+      state = 'play';
+      ovPause.classList.add('hidden');
+      lastTick = performance.now();
+    }
+  }
+  if(code === 'KeyM'){ muted = !muted; }
+});
+
+$('btnStart').addEventListener('click', startGame);
+$('btnRestart').addEventListener('click', restart);
+
+/* 触屏滑动（附加） */
+var tsX = 0, tsY = 0, tsT = 0;
+canvas.addEventListener('touchstart', function(e){
+  var t = e.touches[0]; tsX = t.clientX; tsY = t.clientY; tsT = performance.now();
+  e.preventDefault();
+}, {passive:false});
+canvas.addEventListener('touchmove', function(e){ e.preventDefault(); }, {passive:false});
+canvas.addEventListener('touchend', function(e){
+  var t = e.changedTouches[0];
+  var dx = t.clientX - tsX, dy = t.clientY - tsY;
+  if(performance.now() - tsT < 600 && Math.max(Math.abs(dx),Math.abs(dy)) > 24){
+    if(Math.abs(dx) > Math.abs(dy)) pushDir(dx > 0 ? {x:1,y:0} : {x:-1,y:0});
+    else pushDir(dy > 0 ? {x:0,y:1} : {x:0,y:-1});
+  }
+}, {passive:false});
+
+window.addEventListener('blur', function(){
+  if(state === 'play'){ state = 'pause'; ovPause.classList.remove('hidden'); }
+});
+
+/* ============ 渲染 ============ */
+function lerp(a,b,u){ return a + (b-a)*u; }
+
+function colAt(i){
+  var n = snake.length;
+  var t = n <= 1 ? 0 : i/(n-1);      // 0=头部 1=尾部
+  var r,g,b;
+  if(t < 0.5){
+    var u = t/0.5;
+    r = lerp(255,190,u); g = lerp(214,140,u); b = lerp(82,190,u);
+  } else {
+    var u2 = (t-0.5)/0.5;
+    r = lerp(190,72,u2); g = lerp(140,30,u2); b = lerp(190,140,u2);
+  }
+  return [r|0, g|0, b|0];
+}
+
+function draw(now){
+  /* 背景渐变 */
+  var bg = ctx.createRadialGradient(W/2, H/2, 20, W/2, H/2, W*0.72);
+  bg.addColorStop(0, '#161126');
+  bg.addColorStop(0.55, '#0b0916');
+  bg.addColorStop(1, '#05040b');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  drawTotem(now);
+  drawGrid();
+  if(food) drawFood(now);
+  drawFx(now);
+  if(snake.length) drawSnake(now);
+
+  /* 逆转闪光 */
+  var flash = Math.max(0, 1 - (now - flashAt)/280);
+  if(flash > 0){
+    ctx.fillStyle = 'rgba(255,214,90,' + (flash*0.22).toFixed(3) + ')';
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  /* 暗角 */
+  var vg = ctx.createRadialGradient(W/2,H/2,W*0.34,W/2,H/2,W*0.78);
+  vg.addColorStop(0,'rgba(0,0,0,0)');
+  vg.addColorStop(1,'rgba(0,0,0,0.38)');
+  ctx.fillStyle = vg;
+  ctx.fillRect(0, 0, W, H);
+}
+
+/* 半透明衔尾蛇图腾（背景纹理，缓慢旋转） */
+function drawTotem(now){
+  var cx = W/2, cy = H/2;
+  var R = Math.min(W,H)*0.37;
+  var rot = (now/1000) * (Math.PI*2/80);
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(rot);
+
+  // 外圈与内圈
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = 'rgba(255,214,90,0.09)';
+  ctx.beginPath(); ctx.arc(0,0,R,0,Math.PI*2); ctx.stroke();
+  ctx.strokeStyle = 'rgba(150,110,255,0.07)';
+  ctx.beginPath(); ctx.arc(0,0,R*0.84,0,Math.PI*2); ctx.stroke();
+
+  // 环上的小菱形（炼金符号感）
+  ctx.fillStyle = 'rgba(255,214,90,0.10)';
+  for(var i=0;i<12;i++){
+    var a = i/12*Math.PI*2;
+    var x = Math.cos(a)*R, y = Math.sin(a)*R;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(a + Math.PI/4);
+    ctx.fillRect(-3,-3,6,6);
+    ctx.restore();
+  }
+
+  // 衔尾蛇之环：留一道口，蛇头咬住蛇尾
+  var gap = Math.PI/8;
+  var startA = gap/2, endA = Math.PI*2 - gap/2;
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = 'rgba(255,205,100,0.16)';
+  ctx.lineWidth = 9;
+  ctx.beginPath(); ctx.arc(0,0,R,startA,endA); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,235,180,0.10)';
+  ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.arc(0,0,R,startA,endA); ctx.stroke();
+
+  var tailX = Math.cos(startA)*R, tailY = Math.sin(startA)*R;
+  var headX = Math.cos(endA)*R, headY = Math.sin(endA)*R;
+  var ang = Math.atan2(tailY - headY, tailX - headX);  // 蛇头朝向蛇尾
+
+  ctx.save();
+  ctx.translate(headX, headY);
+  ctx.rotate(ang);
+  ctx.fillStyle = 'rgba(255,215,110,0.24)';
+  ctx.beginPath();
+  ctx.moveTo(12, 0);
+  ctx.lineTo(-7, -8);
+  ctx.lineTo(-4, 0);
+  ctx.lineTo(-7, 8);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,235,170,0.34)';
+  ctx.beginPath(); ctx.arc(4, -2.5, 1.8, 0, Math.PI*2); ctx.fill();
+  ctx.restore();
+
+  // 中央六芒星（极淡）
+  ctx.strokeStyle = 'rgba(180,140,255,0.05)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for(var k=0;k<3;k++){
+    var aa = rot + k*Math.PI*2/3;
+    var p1x = Math.cos(aa)*R*0.55, p1y = Math.sin(aa)*R*0.55;
+    var p2x = Math.cos(aa+Math.PI)*R*0.55, p2y = Math.sin(aa+Math.PI)*R*0.55;
+    ctx.moveTo(p1x,p1y); ctx.lineTo(p2x,p2y);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawGrid(){
+  ctx.strokeStyle = 'rgba(255,255,255,0.035)';
+  ctx.lineWidth = 1;
+  for(var i=1;i<GRID;i++){
+    ctx.beginPath(); ctx.moveTo(i*CELL+0.5,0); ctx.lineTo(i*CELL+0.5,H); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0,i*CELL+0.5); ctx.lineTo(W,i*CELL+0.5); ctx.stroke();
+  }
+}
+
+/* 食物：发光金点 + 旋转的神圣几何图案 */
+function drawFood(now){
+  var t = now/1000;
+  var cx = food.x*CELL + CELL/2, cy = food.y*CELL + CELL/2;
+  var pulse = 0.5 + 0.5*Math.sin(t*3.2);
+
+  var haloR = CELL*0.62 + pulse*CELL*0.18;
+  var g = ctx.createRadialGradient(cx,cy,2,cx,cy,haloR);
+  g.addColorStop(0,'rgba(255,224,120,0.85)');
+  g.addColorStop(0.4,'rgba(255,190,70,0.28)');
+  g.addColorStop(1,'rgba(255,180,60,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(cx,cy,haloR,0,Math.PI*2); ctx.fill();
+
+  // 旋转八芒星
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(t*0.9);
+  ctx.strokeStyle = 'rgba(255,220,120,0.55)';
+  ctx.lineWidth = 1.2;
+  var R2 = CELL*0.38 + pulse*CELL*0.05;
+  ctx.beginPath();
+  for(var i=0;i<8;i++){
+    var a = i*Math.PI/4;
+    var rp = (i%2===0) ? R2 : R2*0.55;
+    var px = Math.cos(a)*rp, py = Math.sin(a)*rp;
+    if(i===0) ctx.moveTo(px,py); else ctx.lineTo(px,py);
+  }
+  ctx.closePath(); ctx.stroke();
+  ctx.restore();
+
+  var cr = CELL*0.15 + pulse*CELL*0.03;
+  var cg = ctx.createRadialGradient(cx,cy,0,cx,cy,cr*2.4);
+  cg.addColorStop(0,'#fffbe8');
+  cg.addColorStop(0.5,'#ffd54f');
+  cg.addColorStop(1,'rgba(255,180,40,0)');
+  ctx.fillStyle = cg;
+  ctx.beginPath(); ctx.arc(cx,cy,cr*2.4,0,Math.PI*2); ctx.fill();
+}
+
+/* 蛇身：头部金色渐变至尾部暗紫 */
+function drawSnake(now){
+  var n = snake.length;
+  var half = CELL/2;
+
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.shadowColor = 'rgba(255,190,70,0.28)';
+  ctx.shadowBlur = 12;
+
+  // 连接段（从尾到头绘制，使头部叠在上层）
+  for(var i=n-1;i>=1;i--){
+    var a = snake[i], b = snake[i-1];
+    var c = colAt(i);
+    ctx.strokeStyle = 'rgb(' + c[0] + ',' + c[1] + ',' + c[2] + ')';
+    ctx.lineWidth = CELL*0.72;
+    ctx.beginPath();
+    ctx.moveTo(a.x*CELL+half, a.y*CELL+half);
+    ctx.lineTo(b.x*CELL+half, b.y*CELL+half);
+    ctx.stroke();
+  }
+  // 圆润关节
+  for(var j=n-1;j>=0;j--){
+    var c2 = colAt(j);
+    ctx.fillStyle = 'rgb(' + c2[0] + ',' + c2[1] + ',' + c2[2] + ')';
+    ctx.beginPath();
+    ctx.arc(snake[j].x*CELL+half, snake[j].y*CELL+half, CELL*0.36, 0, Math.PI*2);
+    ctx.fill();
+  }
+  ctx.shadowBlur = 0;
+
+  drawHead();
+}
+
+/* 头部：金色三角 + 眼睛 + 信子 */
+function drawHead(){
+  var h = snake[0];
+  var cx = h.x*CELL + CELL/2, cy = h.y*CELL + CELL/2;
+  var d = dir, px = -d.y, py = d.x;
+
+  ctx.shadowColor = 'rgba(255,220,110,0.85)';
+  ctx.shadowBlur = 18;
+
+  var tipX = cx + d.x*CELL*0.46, tipY = cy + d.y*CELL*0.46;
+  var bx = cx - d.x*CELL*0.20, by = cy - d.y*CELL*0.20;
+  var w = CELL*0.34;
+  var g = ctx.createLinearGradient(cx - d.x*CELL*0.3, cy - d.y*CELL*0.3, cx + d.x*CELL*0.3, cy + d.y*CELL*0.3);
+  g.addColorStop(0,'#fff3b0');
+  g.addColorStop(1,'#ffc93c');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.moveTo(tipX, tipY);
+  ctx.lineTo(bx + px*w, by + py*w);
+  ctx.lineTo(bx - px*w, by - py*w);
+  ctx.closePath();
+  ctx.fill();
+  ctx.shadowBlur = 0;
+
+  // 眼睛
+  var eo = CELL*0.13, es = CELL*0.10, er = CELL*0.055;
+  for(var s=-1;s<=1;s+=2){
+    var ex = cx + d.x*eo + px*es*s;
+    var ey = cy + d.y*eo + py*es*s;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(ex,ey,er,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#1b1030';
+    ctx.beginPath(); ctx.arc(ex + d.x*er*0.45, ey + d.y*er*0.45, er*0.55, 0, Math.PI*2); ctx.fill();
+  }
+
+  // 信子（间歇吐信）
+  var t = performance.now()/1000;
+  if(Math.sin(t*6) > 0.25){
+    var tx = tipX + d.x*CELL*0.16, ty = tipY + d.y*CELL*0.16;
+    var f = CELL*0.10;
+    ctx.strokeStyle = 'rgba(255,130,130,0.9)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(tipX, tipY);
+    ctx.lineTo(tx, ty);
+    ctx.moveTo(tx, ty);
+    ctx.lineTo(tx + d.x*f + px*f*0.85, ty + d.y*f + py*f*0.85);
+    ctx.moveTo(tx, ty);
+    ctx.lineTo(tx + d.x*f - px*f*0.85, ty + d.y*f - py*f*0.85);
+    ctx.stroke();
+  }
+}
+
+/* ============ 逆转粒子特效 ============ */
+function startFx(gx, gy){
+  var ps = [];
+  for(var i=0;i<30;i++){
+    var a = Math.random()*Math.PI*2;
+    ps.push({
+      a:a,
+      r: 4 + Math.random()*CELL*0.7,
+      vr: (Math.random()<0.5?1:-1)*(0.03+Math.random()*0.09),
+      vw: 0.4 + Math.random()*0.7,
+      size: 1.5 + Math.random()*2.6,
+      hue: Math.random() < 0.7 ? 45 : (Math.random() < 0.5 ? 32 : 275)
+    });
+  }
+  fx = { x:gx*CELL+CELL/2, y:gy*CELL+CELL/2, t0:performance.now(), dur:800, ps:ps };
+  flashAt = performance.now();
+}
+
+function drawFx(now){
+  if(!fx) return;
+  var el = now - fx.t0;
+  if(el >= fx.dur){ fx = null; return; }
+  var k = el/fx.dur;
+  for(var i=0;i<fx.ps.length;i++){
+    var p = fx.ps[i];
+    var a = p.a + p.vr * (el/1000) * 20;
+    var rr = p.r + p.vw * (el/1000) * CELL*1.25;
+    var alpha = Math.max(0, 1-k) * 0.9;
+    var x = fx.x + Math.cos(a)*rr;
+    var y = fx.y + Math.sin(a)*rr;
+    ctx.fillStyle = 'hsla(' + p.hue + ',95%,65%,' + alpha.toFixed(3) + ')';
+    ctx.beginPath();
+    ctx.arc(x, y, p.size*(1-k*0.5), 0, Math.PI*2);
+    ctx.fill();
+  }
+  var ringR = CELL*1.2 + k*CELL*2.6;
+  ctx.strokeStyle = 'rgba(255,220,120,' + (0.5*(1-k)).toFixed(3) + ')';
+  ctx.lineWidth = 2*(1-k);
+  ctx.beginPath(); ctx.arc(fx.x, fx.y, ringR, 0, Math.PI*2); ctx.stroke();
+}
+
+/* ============ 音效（极简 WebAudio） ============ */
+var actx = null, muted = false;
+function ensureAudio(){
+  if(!actx){
+    try{ actx = new (window.AudioContext || window.webkitAudioContext)(); }catch(e){}
+  }
+  if(actx && actx.state === 'suspended') actx.resume();
+}
+function tone(freq, dur, type, vol, when){
+  if(!actx || muted) return;
+  var t0 = actx.currentTime + (when || 0);
+  var o = actx.createOscillator();
+  var gn = actx.createGain();
+  o.type = type || 'sine';
+  o.frequency.value = freq;
+  gn.gain.setValueAtTime(0.0001, t0);
+  gn.gain.exponentialRampToValueAtTime(vol || 0.15, t0 + 0.015);
+  gn.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.connect(gn); gn.connect(actx.destination);
+  o.start(t0); o.stop(t0 + dur + 0.05);
+}
+function sfxEat(){
+  tone(520, 0.12, 'triangle', 0.18, 0);
+  tone(780, 0.18, 'triangle', 0.14, 0.06);
+  tone(1040, 0.25, 'sine', 0.10, 0.12);
+}
+function sfxOver(){
+  tone(330, 0.2, 'sawtooth', 0.07, 0);
+  tone(262, 0.24, 'sawtooth', 0.07, 0.16);
+  tone(196, 0.4, 'sawtooth', 0.07, 0.34);
+}
+
+/* ============ 主循环 ============ */
+function loop(now){
+  requestAnimationFrame(loop);
+  if(state === 'play' && now - lastTick >= speed){
+    lastTick = now;
+    tick();
+  }
+  draw(now);
+}
+
+/* 调试/截图辅助：?autostart=1 直接开局 */
+if(location.search.indexOf('autostart=1') >= 0){
+  window.addEventListener('load', function(){ setTimeout(startGame, 300); });
+}
+
+/* 调试钩子：?debug=1 时暴露内部状态，便于自动化验证（正常游玩不可见） */
+if(location.search.indexOf('debug=1') >= 0){
+  window.__ouroboros = {
+    getState: function(){
+      return {
+        state: state,
+        snake: snake.map(function(s){ return {x:s.x,y:s.y}; }),
+        dir: {x:dir.x,y:dir.y},
+        food: food ? {x:food.x,y:food.y} : null,
+        score: score,
+        length: snake.length
+      };
+    },
+    setFood: function(x,y){ food = {x:x,y:y}; },
+    setDir: function(x,y){ dir = {x:x,y:y}; },
+    step: function(){ tick(); },          // 直接步进一次（确定性）
+    start: function(){ startGame(); },
+    pause: function(){ state = 'pause'; }
+  };
+}
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
+
+
