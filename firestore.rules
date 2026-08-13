@@ -1,0 +1,23 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 玩家文档：公开可读（展示最佳分），写入仅允许 Cloud Functions（Admin SDK 绕过规则）
+    match /players/{name} {
+      allow read: if true;
+      allow write: if false;
+    }
+    // 排行榜：公开可读（实时榜单），写入仅允许 Cloud Functions
+    match /leaderboard/{id} {
+      allow read: if true;
+      allow write: if false;
+    }
+    // 会话：客户端不可读不可写，仅由 Cloud Functions 管理
+    match /sessions/{id} {
+      allow read, write: if false;
+    }
+    // 皮肤工坊存档：客户端不可直连读写，仅由 Cloud Functions 管理
+    match /workshop/{uid} {
+      allow read, write: if false;
+    }
+  }
+}
