@@ -145,3 +145,6 @@ npm.cmd test
 
 - 直接双击 `index.html` 即可游玩；`index.html?autostart=1` 演示模式自动注册并开局；`index.html?autostart=classic|timed|spike|duel|maze` 直接进入指定模式；`?debug=1` 暴露调试钩子。
 - 测试：`cd functions && node --test test/` 覆盖重放校验、parity、账号规则与完整流程（`appflow.test.js` 已适配多模式菜单 UI）。
+### Keyboard and touch accessibility
+
+Use Tab to navigate the visible controls and Enter or Space to activate focused buttons. During a game, the pause button works on touchscreens; the game also pauses when the tab becomes hidden, and requires explicit resume. Keyboard movement, P/Escape pause, and the original game rules are retained. The tests run locally with `npm ci` and `npm test` inside `functions/` (Node 22); no real Firebase account or server is needed.

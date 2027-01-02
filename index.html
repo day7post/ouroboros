@@ -34,7 +34,7 @@
   .overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
     gap:14px;background:rgba(6,5,12,.82);backdrop-filter:blur(3px);text-align:center;padding:20px;z-index:5;
     transition:opacity .25s ease;overflow-y:auto}
-  .overlay.hidden{opacity:0;pointer-events:none}
+  .overlay.hidden{opacity:0;pointer-events:none;visibility:hidden}
   h1.title{font-size:clamp(34px,9vw,58px);color:var(--gold);letter-spacing:12px;font-weight:700;
     text-shadow:0 0 30px rgba(255,200,60,.65),0 0 90px rgba(255,160,40,.35)}
   h1.title.small{font-size:clamp(24px,6.5vw,40px);letter-spacing:8px}
@@ -82,6 +82,10 @@
   #playerName{color:var(--gold);text-shadow:0 0 12px rgba(255,200,60,.5);font-weight:700;letter-spacing:2px}
   #modeBadge{margin-left:auto;font-size:10px;letter-spacing:2px;color:#c9b8ff;border:1px solid rgba(201,184,255,.4);border-radius:20px;padding:2px 10px;background:rgba(201,184,255,.08)}
   #btnAccount{margin-left:auto}
+  #playerBar{flex-wrap:wrap}
+  #btnPause[hidden]{display:none}
+  #btnPause{min-height:36px;white-space:nowrap}
+  button:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
   #netStatus{font-size:11px;color:rgba(232,227,240,.5);letter-spacing:1px}
   .reg-box{display:flex;flex-direction:column;align-items:center;gap:12px;width:100%;max-width:340px}
   #nickInput,#pwdInput,#pwdConfirm{width:100%;background:rgba(10,8,18,.85);border:1px solid rgba(255,213,79,.55);color:var(--gold);font-family:inherit;font-size:18px;letter-spacing:3px;text-align:center;padding:11px 16px;border-radius:40px;outline:none;box-shadow:inset 0 0 18px rgba(255,200,60,.12),0 0 20px rgba(120,60,255,.08);transition:border-color .2s ease,box-shadow .2s ease}
@@ -120,11 +124,12 @@
     <span id="playerName">未注册</span>
     <span id="netStatus"></span>
     <span id="modeBadge" class="hidden"></span>
+    <button class="btn small" id="btnPause" type="button" hidden>暂停</button>
     <button class="btn small" id="btnAccount">登录 / 注册</button>
   </div>
   <div id="hud"></div>
   <div id="stage">
-    <canvas id="game"></canvas>
+    <canvas id="game" tabindex="-1" aria-label="Ouroboros game board"></canvas>
 
     <div class="overlay hidden" id="ovReg">
       <h1 class="title small">衔尾蛇</h1>
@@ -949,6 +954,7 @@ var BASE_SPEED = 150;              // 默认毫秒/步
 var MIN_SPEED = 85;                // 模式1/3 加速下限
 
 var canvas = document.getElementById('game');
+var pauseButton = document.getElementById('btnPause');
 var ctx = canvas.getContext('2d');
 var DPR = Math.min(window.devicePixelRatio || 1, 2);
 canvas.width = W * DPR;
@@ -1888,6 +1894,7 @@ function beginLocal(m){
   updateHUD();
   updateFooter();
   updatePlayerBar();
+  if(canvas.focus) canvas.focus();
 }
 function showMenu(){
   state = 'menu';
@@ -1901,12 +1908,19 @@ function showMenu(){
   updatePlayerBar();
 }
 window.__ouroborosShowMenu = showMenu;
+function pauseGame(focusResume){
+  if(state !== 'play') return;
+  state = 'pause';
+  showOverlay(ovPause);
+  if(focusResume && $('btnResume') && $('btnResume').focus) $('btnResume').focus();
+}
 function resumeGame(){
   if(state !== 'pause') return;
   state = 'play';
   lastTick = performance.now();
   lastFrame = performance.now();
   hideOverlays();
+  if(canvas.focus) canvas.focus();
 }
 function retry(){
   if(mode === 'maze'){ loadLevel(level); state='play'; lastTick=performance.now(); lastFrame=performance.now(); hideOverlays(); updateHUD(); updateFooter(); }
@@ -2618,6 +2632,7 @@ function drawFx(now){
 /* ================= 主循环 ================= */
 function loop(now){
   requestAnimationFrame(loop);
+  if(pauseButton && pauseButton.hidden !== (state !== 'play')) pauseButton.hidden = state !== 'play';
   if(state === 'play'){
     var dt = Math.min(now - lastFrame, 500);   // 防止切回标签页后 dt 过大
     lastFrame = now;
@@ -2644,10 +2659,10 @@ function loop(now){
 window.addEventListener('keydown', function(e){
   var code = e.code;
   var tag = document.activeElement && document.activeElement.tagName;
-  if(tag === 'INPUT'){
-    if(code === 'KeyM'){ muted = !muted; if(window.SoundEngine) window.SoundEngine.setMuted(muted); }
-    return;
-  }
+  var active = document.activeElement;
+  // Native controls own activation keys; game shortcuts must not swallow clicks or typed passwords.
+  if(tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (active && active.isContentEditable)) return;
+  if((tag === 'BUTTON' || tag === 'A' || tag === 'SUMMARY') && (code === 'Space' || code === 'Enter')) return;
   if(window.WorkshopUI && window.WorkshopUI.isOpen()){
     if(code === 'Escape') window.WorkshopUI.close();
     return;
@@ -2677,8 +2692,7 @@ window.addEventListener('keydown', function(e){
   }
   if(code === 'KeyP' || code === 'Escape'){
     if(state === 'play'){
-      state = 'pause';
-      showOverlay(ovPause);
+      pauseGame(true);
     } else if(state === 'pause'){
       resumeGame();
     }
@@ -2694,6 +2708,7 @@ document.querySelectorAll('.mode-btn').forEach(function(b){
   });
 });
 $('btnResume').addEventListener('click', resumeGame);
+if(pauseButton) pauseButton.addEventListener('click', function(){ pauseGame(true); });
 $('btnRetryPause').addEventListener('click', retry);
 $('btnMenuPause').addEventListener('click', showMenu);
 
@@ -2713,8 +2728,9 @@ canvas.addEventListener('touchend', function(e){
   }
 }, {passive:false});
 
-window.addEventListener('blur', function(){
-  if(state === 'play'){ state = 'pause'; showOverlay(ovPause); }
+window.addEventListener('blur', function(){ pauseGame(false); });
+document.addEventListener('visibilitychange', function(){
+  if(document.hidden) pauseGame(false);
 });
 
 /* 调试钩子：?autostart=模式 直接开局；?debug=1 暴露内部状态 */
@@ -2757,7 +2773,7 @@ if(qs.indexOf('debug=1') >= 0){
     setDir: function(pi, x, y){ if(players[pi]) pushDir(players[pi], {x:x, y:y}); },
     setFood: function(x, y){ foods = [{x:x, y:y}]; },
     start: function(m){ if(MODES.indexOf(m) >= 0) startMode(m); },
-    pause: function(){ if(state === 'play'){ state = 'pause'; showOverlay(ovPause); } },
+    pause: function(){ pauseGame(false); },
     resume: function(){ resumeGame(); },
     setCells: function(pi, arr){ if(players[pi]) players[pi].cells = arr.map(function(c){ return {x:c[0], y:c[1]}; }); },
     menu: showMenu,

@@ -97,6 +97,8 @@ const localStorageMock = (() => {
 })();
 
 const loadListeners = [];
+const windowListeners = {};
+const documentListeners = {};
 let rafCb = null;
 const sandbox = {
   window: null,
@@ -104,7 +106,7 @@ const sandbox = {
     getElementById: (id) => els[id] || (els[id] = makeEl(id)),
     createElement: (tag) => makeEl('created-' + tag),
     querySelectorAll: () => [],
-    addEventListener() {},
+    addEventListener(type, fn) { documentListeners[type] = fn; },
     activeElement: null
   },
   location: { search: '?debug=1&autostart=1' },
@@ -118,7 +120,7 @@ const sandbox = {
   console
 };
 sandbox.window = sandbox;
-sandbox.addEventListener = (type, fn) => { if (type === 'load') loadListeners.push(fn); };
+sandbox.addEventListener = (type, fn) => { if (type === 'load') loadListeners.push(fn); else windowListeners[type] = fn; };
 
 vm.createContext(sandbox);
 vm.runInContext(code, sandbox, { filename: 'index-inline.js' });
@@ -243,4 +245,27 @@ test('令牌绑定：篡改服务端令牌后开局/提交被拒', async () => {
   els.btnRestart.listeners.click[0]();
   await settle();
   assert.ok(els.submitStatus.textContent.includes('请先登录'), '提交应被令牌校验拒绝: ' + els.submitStatus.textContent);
+});
+
+test('keyboard controls preserve native button activation; touch pause and background pause work', () => {
+  ouro.menu();
+  let prevented = false;
+  sandbox.document.activeElement = { tagName: 'BUTTON' };
+  windowListeners.keydown({code:'Enter', preventDefault(){prevented = true;}});
+  assert.equal(prevented, false);
+  windowListeners.keydown({code:'Space', preventDefault(){prevented = true;}});
+  assert.equal(prevented, false);
+  sandbox.document.activeElement = null;
+  ouro.start('maze');
+  assert.equal(ouro.getState().state, 'play');
+  els.btnPause.listeners.click[0]();
+  assert.equal(ouro.getState().state, 'pause');
+  els.btnResume.listeners.click[0]();
+  assert.equal(ouro.getState().state, 'play');
+  sandbox.document.hidden = true;
+  documentListeners.visibilitychange();
+  assert.equal(ouro.getState().state, 'pause');
+  sandbox.document.hidden = false;
+  documentListeners.visibilitychange();
+  assert.equal(ouro.getState().state, 'pause', 'requires explicit resume');
 });
